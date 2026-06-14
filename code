@@ -1,0 +1,117 @@
+// ---- Sensor pins ----
+#define TRIG_PIN 9
+#define ECHO_PIN 8
+#define MQ06_AOUT A0
+#define MQ06_DOUT 7
+#define IR1_PIN 2
+#define IR2_PIN 3
+#define HW036_PIN A1
+
+// ---- L298N pins ----
+#define ENA 6
+#define ENB 11
+#define IN1 4
+#define IN2 5
+#define IN3 10
+#define IN4 12
+
+void setup() {
+  Serial.begin(9600);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(MQ06_DOUT, INPUT);
+  pinMode(IR1_PIN, INPUT);
+  pinMode(IR2_PIN, INPUT);
+
+  pinMode(ENA, OUTPUT);
+  pinMode(ENB, OUTPUT);
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  Serial.println("System starting...");
+  delay(1000);
+}
+
+void loop() {
+  // ---- Read HC-SR04 ----
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+  float distance = duration * 0.034 / 2;
+
+  // ---- Read MQ06 ----
+  int gasRaw = analogRead(MQ06_AOUT);
+  int gasAlert = digitalRead(MQ06_DOUT);
+
+  // ---- Read IR sensors ----
+  int ir1 = digitalRead(IR1_PIN);
+  int ir2 = digitalRead(IR2_PIN);
+
+  // ---- Read HW-036 ----
+  int hw036Raw = analogRead(HW036_PIN);
+
+  // ---- Print sensor readings ----
+  Serial.println("------------------------");
+  if (duration == 0) {
+    Serial.println("HC-SR04: No echo (check wiring)");
+  } else {
+    Serial.print("Distance: ");
+    Serial.print(distance);
+    Serial.println(" cm");
+  }
+  Serial.print("Gas Raw: "); Serial.print(gasRaw);
+  Serial.print(" | Alert: "); Serial.println(gasAlert == LOW ? "GAS DETECTED" : "Normal");
+  Serial.print("IR1: "); Serial.println(ir1 == LOW ? "Object" : "Clear");
+  Serial.print("IR2: "); Serial.println(ir2 == LOW ? "Object" : "Clear");
+  Serial.print("HW-036 Raw: "); Serial.println(hw036Raw);
+
+  // ---- Obstacle avoidance + gas-triggered stop logic ----
+  bool obstacle = (distance > 0 && distance < 15) || ir1 == LOW || ir2 == LOW;
+  bool gasDanger = (gasAlert == LOW);
+
+  if (gasDanger) {
+    Serial.println("Action: GAS ALERT - stopping motors");
+    stopMotors();
+  } else if (obstacle) {
+    Serial.println("Action: Obstacle - reversing");
+    moveBackward(180);
+    delay(500);
+    stopMotors();
+  } else {
+    Serial.println("Action: Path clear - moving forward");
+    moveForward(180);
+  }
+
+  delay(300);
+}
+
+// ===== Motor control functions =====
+void moveForward(int speed) {
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  analogWrite(ENA, speed);
+  analogWrite(ENB, speed);
+}
+
+void moveBackward(int speed) {
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+  analogWrite(ENA, speed);
+  analogWrite(ENB, speed);
+}
+
+void stopMotors() {
+  analogWrite(ENA, 0);
+  analogWrite(ENB, 0);
+}
